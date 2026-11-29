@@ -52,6 +52,23 @@ The exported files are `account.json`, `init-events.json` when available, and `r
 
 Exit codes are 0 for a scoped match, 2 for a primary mismatch, and 1 for technical errors. Argument syntax errors use Clap's exit code 2. A failure of the optional live initialization-event read is recorded in the report and does not override successful account verification. A historical descriptor-selection mismatch also has its own comparison result, rather than changing a current-code comparison.
 
+## Compare saved reports
+
+Use the `compare` command to find changes between inspections of the same full address, without network access.
+
+```sh
+./target/release/avm-contract-inspector compare \
+  --before inspection-run-1/report.json \
+  --after inspection-run-2/report.json \
+  --json
+```
+
+Omit `--json` for a terminal summary. Exit codes are 0 for unchanged report content, 2 for changes and 1 for invalid or incompatible input. Both files must use the v1 Inspector format and supported verdict scope, include the required object sections, and agree on the address and embedded account ID. The input size limit also applies here.
+
+The comparison includes account metadata and balances, code and artifact hashes, schema results, historical deployment observations and verification scope. It ignores the entire `source` section, including inspection time and live/offline transport metadata. Paths use JSON Pointer escaping. Arrays are compared as complete values. Each change has `before_present` and `after_present` flags to distinguish an absent field from a JSON null. Values retain their JSON types and exact decimal strings.
+
+This compares saved report content. It does not re-read Shellnet, revalidate the original account bytes, establish chronological ordering, or authenticate either input. A changed result is a difference to review and does not by itself establish an unsafe upgrade. Reports produced with different schema files can also differ.
+
 ## State layout format
 
 `examples/attestation-schema.json` decodes the registry's 32-byte owner, 32-byte authorized signer and remaining 32-byte attestation IDs. Its expected code hash binds interpretation to this deployed version. Layouts without that field are marked unbound. Field names and semantics are assertions supplied by the schema author.
@@ -80,7 +97,7 @@ Unsigned values and length prefixes are little-endian. Supported widths are 8, 1
 
 ## Included verification
 
-The live inspection on 29 November 2026 matched the registry's active WASM and initial WASM + descriptor selection. It verified and decoded 96 state bytes, including attestation ID `dfc689234e50358bd337a70ee7183007725bfe68ad7633ee01a0db9f5150bc09`. Results and snapshots are under `evidence/`. The test suite also exercises changed WASM, changed descriptor, corrupted account data, an unrelated account, wrong code-bound schemas, malformed layout input and the CLI's normal entrypoint.
+The live inspection on 29 November 2026 matched the registry's active WASM and initial WASM + descriptor selection. It verified and decoded 96 state bytes, including attestation ID `dfc689234e50358bd337a70ee7183007725bfe68ad7633ee01a0db9f5150bc09`. Results and snapshots are under `evidence/`. All 15 integration tests passed locally with Rust 1.99.1 on Linux on 29 November 2026, including four report-comparison tests. `evidence/comparison-report.json` compares the included offline and live reports and finds no differences in the compared sections. The test suite also exercises changed WASM, changed descriptor, corrupted account data, an unrelated account, wrong code-bound schemas, malformed layout input and the CLI's normal entrypoint.
 
 ## Identity references
 

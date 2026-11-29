@@ -24,6 +24,15 @@ struct Cli {
 }
 #[derive(Subcommand)]
 enum Commands {
+    /// Compare two saved reports without network access. Exit 2 means changed.
+    Compare {
+        #[arg(long)]
+        before: PathBuf,
+        #[arg(long)]
+        after: PathBuf,
+        #[arg(long)]
+        json: bool,
+    },
     Inspect {
         #[arg(long)]
         address: String,
@@ -98,6 +107,48 @@ fn write_new(dir: &Path, name: &str, value: &Value) -> Result<()> {
     Ok(())
 }
 fn run() -> Result<u8> {
+    let command = Cli::parse().command;
+    if let Commands::Compare {
+        before,
+        after,
+        json,
+    } = &command
+    {
+        let before: Value = serde_json::from_slice(&read(before)?)?;
+        let after: Value = serde_json::from_slice(&read(after)?)?;
+        let report = avm_contract_inspector::compare::compare(&before, &after)?;
+        if *json {
+            serde_json::to_writer_pretty(std::io::stdout(), &report)?;
+            println!();
+        } else {
+            println!(
+                "AVM report comparison\nAddress  {}\nStatus   {}",
+                report["address"].as_str().unwrap(),
+                report["status"].as_str().unwrap()
+            );
+            for change in report["changes"].as_array().unwrap() {
+                let show = |side: &str| {
+                    if change[format!("{side}_present")] == false {
+                        "<absent>".to_owned()
+                    } else {
+                        change[side].to_string()
+                    }
+                };
+                println!(
+                    "{}\n  before {}\n  after  {}",
+                    change["path"].as_str().unwrap(),
+                    show("before"),
+                    show("after")
+                );
+            }
+            println!("Saved report contents only; input reports are not reverified.");
+        }
+        return Ok(if report["status"] == "unchanged" {
+            0
+        } else {
+            2
+        });
+    }
     let Commands::Inspect {
         address: input,
         artifacts: directory,
@@ -106,7 +157,10 @@ fn run() -> Result<u8> {
         schema,
         json,
         output_dir,
-    } = Cli::parse().command;
+    } = command
+    else {
+        unreachable!()
+    };
     let requested = address(&input)?;
     let (dapp, account) = requested.split_once(':').unwrap();
     let artifacts = Artifacts {

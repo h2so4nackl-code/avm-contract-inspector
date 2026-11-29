@@ -1,4 +1,5 @@
 #![forbid(unsafe_code)]
+pub mod compare;
 pub mod schema;
 use avm_shellnet_explorer::decode_account;
 use base64::{Engine, engine::general_purpose::STANDARD};
