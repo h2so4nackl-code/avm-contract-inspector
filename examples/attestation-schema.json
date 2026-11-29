@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "name": "AVM Build Attestations registry v0.1.0",
+  "expected_code_hash": "ffb3d909b08dec307f522ef40eaa33463177117ad9ae75463a9c68aacfb92246",
+  "fields": [
+    {"name": "owner", "layout": {"type": "bytes", "length": 32}},
+    {"name": "authorized_signer", "layout": {"type": "bytes", "length": 32}},
+    {"name": "attestation_ids", "layout": {"type": "array", "length": {"mode": "remaining"}, "item": {"type": "bytes", "length": 32}}}
+  ]
+}

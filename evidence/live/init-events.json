@@ -1,0 +1,61 @@
+{
+  "data": {
+    "blockchain": {
+      "avm_events": {
+        "edges": [
+          {
+            "node": {
+              "block_id": "701980d474c3fbd39007d5e3823e24632eb35250a3c69eb9420ca1bdba9f6753",
+              "event_name": "avm.account.init",
+              "fields": [
+                {
+                  "name": "account",
+                  "type": "address",
+                  "value": "0198989ed35cfe90753aafcb8fddc552d14e4aafce672bb6f2c546c473fba407:0198989ed35cfe90753aafcb8fddc552d14e4aafce672bb6f2c546c473fba407"
+                },
+                {
+                  "name": "init_data_hash",
+                  "type": "data",
+                  "value": "1a2f40a225652f21fdbba31641a07c291d167f068c7d5644c8671f6e8f2b8a98"
+                },
+                {
+                  "name": "owner",
+                  "type": "data",
+                  "value": "d767195224a996e9dd96af29871f1b013691c995c2cf32a5abcfebe70a6e7b65"
+                },
+                {
+                  "name": "package",
+                  "type": "data",
+                  "value": "00825394c895b39cc430c65b082d7c3b1c9825ac147e16360fe47a9b044c15ea"
+                },
+                {
+                  "name": "salt",
+                  "type": "data",
+                  "value": "617474657374303637"
+                },
+                {
+                  "name": "selected_code",
+                  "type": "data",
+                  "value": "ac4a85bdb32ad84920b9c6273b9b56da694d74774fb340bf86999daa4cb253bd"
+                },
+                {
+                  "name": "ui_name",
+                  "type": "data",
+                  "value": ""
+                }
+              ],
+              "src_account": "0198989ed35cfe90753aafcb8fddc552d14e4aafce672bb6f2c546c473fba407",
+              "src_dapp_id": "0198989ed35cfe90753aafcb8fddc552d14e4aafce672bb6f2c546c473fba407",
+              "time": 1795920459,
+              "tx_hash": "f720390d407775d18e036e45d42acce9e798890cf1b03611282f62422c5b8151"
+            }
+          }
+        ],
+        "pageInfo": {
+          "hasPreviousPage": false,
+          "startCursor": "76b0b924b00670000000000000000000000000000000000000000000000000000000000000000000044b47200"
+        }
+      }
+    }
+  }
+}

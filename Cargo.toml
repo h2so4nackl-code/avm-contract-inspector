@@ -1,0 +1,14 @@
+[package]
+name = "avm-contract-inspector"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+avm-shellnet-explorer = { git = "https://github.com/h2so4nackl-code/avm-shellnet-explorer", rev = "e8abb551ce6668012c314bbb7932ed122ffc3da9" }
+base64 = "0.22"
+blake3 = { version = "1", default-features = false, features = ["std", "pure"] }
+clap = { version = "4", features = ["derive"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+hex = "0.4"

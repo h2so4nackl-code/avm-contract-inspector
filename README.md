@@ -1,2 +1,94 @@
-# avm-contract-inspector
-Rust CLI for AVM Shellnet contract inspection, WASM comparison, state integrity and schema decoding.
+# AVM Contract Inspector
+
+Read-only Rust CLI for comparing local AVM artifacts with a finalized Shellnet account and decoding its verified state using a developer-supplied layout. Version 0.1.0 targets AVM SDK 0.6.7.
+
+## What it verifies
+
+- The BLAKE3 hash of `contract.wasm` against the code hash returned by the account reader.
+- The account serialization, code metadata consistency and BLAKE3 hash of its state through the pinned [AVM Shellnet Explorer decoder](https://github.com/h2so4nackl-code/avm-shellnet-explorer/tree/e8abb551ce6668012c314bbb7932ed122ffc3da9/rust).
+- A supplied state layout, optional expected code hash, exact field boundaries and complete consumption of the state.
+- The local WASM + descriptor selection against the historical `avm.account.init` event, when available.
+
+The JSON report also fingerprints WASM, ACAB and descriptor with SHA-256 and BLAKE3. A matching active WASM plus a successful optional state decode produces the primary `match` verdict. The report states this verdict's scope. The historical selection comparison has its own result, because an account can have been upgraded since initialization. The account readback does not expose its current descriptor or ABI. Their present on-chain identity remains unverified by this tool.
+
+## Build
+
+Linux or WSL, Rust 1.99.1, Cargo and curl for live reads. The decoder dependency is pinned to a full Git commit and all resolved crate versions are locked.
+
+```sh
+cargo build --release --locked
+cargo test --locked
+```
+
+## Inspect a live deployment
+
+The example artifacts are the Build Attestations registry compiled with AVM SDK 0.6.7. This command performs two public reads and writes the snapshots and report to a new directory.
+
+```sh
+./target/release/avm-contract-inspector inspect \
+  --address 0198989ed35cfe90753aafcb8fddc552d14e4aafce672bb6f2c546c473fba407:0198989ed35cfe90753aafcb8fddc552d14e4aafce672bb6f2c546c473fba407 \
+  --artifacts examples/attestation-artifacts \
+  --schema examples/attestation-schema.json \
+  --output-dir inspection-run-1 \
+  --json
+```
+
+The expected files in `--artifacts` are `contract.wasm`, `contract.acab` and `contract.descriptor`. The tool checks the WASM and ACAB headers and fingerprints them. Runtime admission validation is outside its checks. Live requests use the SDK-documented https://shellnet.ackinacki.org reader. The CLI requires a complete `dapp_id:account_id` address and normalizes hexadecimal letter case.
+
+The exported files are `account.json`, `init-events.json` when available, and `report.json`. The output directory must be new. `report.json` is written last and marks a completed export. A filesystem error can leave an incomplete directory, so use a new directory for a retry.
+
+## Repeat with saved evidence
+
+```sh
+./target/release/avm-contract-inspector inspect \
+  --address 0198989ed35cfe90753aafcb8fddc552d14e4aafce672bb6f2c546c473fba407:0198989ed35cfe90753aafcb8fddc552d14e4aafce672bb6f2c546c473fba407 \
+  --artifacts examples/attestation-artifacts \
+  --snapshot examples/account.json \
+  --events examples/init-events.json \
+  --schema examples/attestation-schema.json
+```
+
+`--snapshot` takes the raw `/v2/account` JSON containing `boc`. `--events` takes raw GraphQL output for `avm.account.init`, filtered by both DApp and account, including `pageInfo.hasPreviousPage`. Supplying a snapshot disables network reads. Snapshot identity and the byte hash are checked, but offline input relies on the supplied address for the DApp context and does not establish freshness or authenticate the Block Manager.
+
+Exit codes are 0 for a scoped match, 2 for a primary mismatch, and 1 for technical errors. Argument syntax errors use Clap's exit code 2. A failure of the optional live initialization-event read is recorded in the report and does not override successful account verification. A historical descriptor-selection mismatch also has its own comparison result, rather than changing a current-code comparison.
+
+## State layout format
+
+`examples/attestation-schema.json` decodes the registry's 32-byte owner, 32-byte authorized signer and remaining 32-byte attestation IDs. Its expected code hash binds interpretation to this deployed version. Layouts without that field are marked unbound. Field names and semantics are assertions supplied by the schema author.
+
+Supported layouts use this shape.
+
+```json
+{
+  "version": 1,
+  "name": "Example state",
+  "fields": [
+    {"name": "enabled", "layout": {"type": "bool"}},
+    {"name": "amount", "layout": {"type": "uint", "bits": 128}},
+    {"name": "owner", "layout": {"type": "bytes", "length": 32}},
+    {"name": "label", "layout": {"type": "text", "length": 8}},
+    {"name": "ids", "layout": {
+      "type": "array",
+      "length": {"mode": "prefix", "bits": 16, "max": 256},
+      "item": {"type": "bytes", "length": 32}
+    }}
+  ]
+}
+```
+
+Unsigned values and length prefixes are little-endian. Supported widths are 8, 16, 32, 64 and 128 bits. Numeric values are emitted as decimal strings to preserve their exact width. Booleans are one byte, 0 or 1. Text requires valid UTF-8. Bytes are emitted as hexadecimal strings. Array lengths can also be `{"mode":"fixed","count":2}` or `{"mode":"remaining"}`. Remaining arrays require fixed-size items and must consume the rest of the state. Arrays are limited to 4096 items, decoding to 8192 values, schema nesting to 16 levels and named fields to 256. Input files are limited to 16 MiB.
+
+## Included verification
+
+The live inspection on 29 November 2026 matched the registry's active WASM and initial WASM + descriptor selection. It verified and decoded 96 state bytes, including attestation ID `dfc689234e50358bd337a70ee7183007725bfe68ad7633ee01a0db9f5150bc09`. Results and snapshots are under `evidence/`. The test suite also exercises changed WASM, changed descriptor, corrupted account data, an unrelated account, wrong code-bound schemas, malformed layout input and the CLI's normal entrypoint.
+
+## Identity references
+
+The artifact comparison follows the SDK's pinned [fixture oracle](https://github.com/gosh-sh/avm-sdk/blob/6adc85f1ff3764e5735e14426f5ffd2b21a8deb2/scripts/tests/fixture_oracle.py) and [packaged lifecycle checks](https://github.com/gosh-sh/avm-sdk/blob/6adc85f1ff3764e5735e14426f5ffd2b21a8deb2/scripts/tests/packaged_lifecycle.py).
+
+```text
+code_hash = BLAKE3(wasm_bytes)
+selected_code_id = BLAKE3("AVM_CODE_SELECTION" || package_id || code_hash || BLAKE3(descriptor_bytes))
+```
+
+The package ID comes from each initialization event. This handles a package whose first code differs from the local version being inspected. ACAB is fingerprinted locally and is outside this identity preimage. Network account layout, event fields and paging are documented in the SDK's [Shellnet guide](https://github.com/gosh-sh/avm-sdk/blob/6adc85f1ff3764e5735e14426f5ffd2b21a8deb2/docs/network.md#shellnet). Completeness and finality rely on the Block Manager, whose paging can omit late-indexed events below a cursor already passed.

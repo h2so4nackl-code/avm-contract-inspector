@@ -1,0 +1,82 @@
+{
+  "abi_verification": "local_fingerprint_only",
+  "account": {
+    "account_hash": "6cf927cd742ca4898282702d7490ac4a2f3f32f13a9eed2ff52d7623d7c11467",
+    "account_id": "0198989ed35cfe90753aafcb8fddc552d14e4aafce672bb6f2c546c473fba407",
+    "balances": {
+      "2": "9798127"
+    },
+    "code_hash": "ffb3d909b08dec307f522ef40eaa33463177117ad9ae75463a9c68aacfb92246",
+    "data_bytes": 96,
+    "data_hash": "62d9c9399b97f845652f9ce5402c96e9fdb5f97752722b2aa82256e0bc14c2e8",
+    "data_hash_verified": true,
+    "data_preview": "d767195224a996e9dd96af29871f1b013691c995c2cf32a5abcfebe70a6e7b65de692ae26c9648c6072862f4f3dd0e1be42cd538b323f7f97a6ef29527fad80edfc689234e50358bd337a70ee7183007725bfe68ad7633ee01a0db9f5150bc09",
+    "last_transaction_lt": "620295",
+    "state": "active",
+    "storage_bytes": 155,
+    "storage_due_payment": null,
+    "storage_last_paid": 1795920466
+  },
+  "address": "0198989ed35cfe90753aafcb8fddc552d14e4aafce672bb6f2c546c473fba407:0198989ed35cfe90753aafcb8fddc552d14e4aafce672bb6f2c546c473fba407",
+  "artifacts": {
+    "acab": {
+      "blake3": "297261e176c2f4b6da03f61da6b55a64fdb16308aad02c56ae2ed0aa771e1861",
+      "bytes": 602,
+      "sha256": "503be2e216bf3eba014f178a5caf25f67a16cbb42d9ae091251537fb76a36a78"
+    },
+    "descriptor": {
+      "blake3": "a4e9593750831add1af97e0ee621ae74775f3331d8c11ae81ff25c7c2adf384a",
+      "bytes": 70,
+      "sha256": "74d9fe39b179fe80e481d59bcd03bf8552d514c00dc6ec7cb5012c5b1822d42c"
+    },
+    "wasm": {
+      "blake3": "ffb3d909b08dec307f522ef40eaa33463177117ad9ae75463a9c68aacfb92246",
+      "bytes": 35893,
+      "sha256": "cb67d6346498f4026347f9895267db72b5f5c4977941deb5685153ab0602877c"
+    }
+  },
+  "code": {
+    "local_blake3": "ffb3d909b08dec307f522ef40eaa33463177117ad9ae75463a9c68aacfb92246",
+    "matches": true,
+    "observed_blake3": "ffb3d909b08dec307f522ef40eaa33463177117ad9ae75463a9c68aacfb92246"
+  },
+  "current_descriptor_verification": "not_exposed_by_account_readback",
+  "format": "avm-contract-inspector/v1",
+  "initial_deployment": {
+    "earlier_events_available": false,
+    "observations": [
+      {
+        "block_id": "701980d474c3fbd39007d5e3823e24632eb35250a3c69eb9420ca1bdba9f6753",
+        "block_time": 1795920459,
+        "computed_selected_code_id": "ac4a85bdb32ad84920b9c6273b9b56da694d74774fb340bf86999daa4cb253bd",
+        "observed_selected_code_id": "ac4a85bdb32ad84920b9c6273b9b56da694d74774fb340bf86999daa4cb253bd",
+        "package_id": "00825394c895b39cc430c65b082d7c3b1c9825ac147e16360fe47a9b044c15ea",
+        "transaction_hash": "f720390d407775d18e036e45d42acce9e798890cf1b03611282f62422c5b8151",
+        "wasm_and_descriptor_match_initial_selection": true
+      }
+    ],
+    "scope": "historical_initialization_events"
+  },
+  "source": {
+    "inspected_at_unix": 1795972062,
+    "mode": "offline_snapshot",
+    "reader": null
+  },
+  "state_schema": {
+    "result": {
+      "bytes_consumed": 96,
+      "code_hash_bound": true,
+      "fields": {
+        "attestation_ids": [
+          "dfc689234e50358bd337a70ee7183007725bfe68ad7633ee01a0db9f5150bc09"
+        ],
+        "authorized_signer": "de692ae26c9648c6072862f4f3dd0e1be42cd538b323f7f97a6ef29527fad80e",
+        "owner": "d767195224a996e9dd96af29871f1b013691c995c2cf32a5abcfebe70a6e7b65"
+      },
+      "name": "AVM Build Attestations registry v0.1.0"
+    },
+    "status": "decoded"
+  },
+  "verdict": "match",
+  "verdict_scope": "active_account_wasm_and_optional_state_schema"
+}
