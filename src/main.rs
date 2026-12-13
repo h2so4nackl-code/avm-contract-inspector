@@ -33,6 +33,19 @@ enum Commands {
         #[arg(long)]
         json: bool,
     },
+    /// Recompute a report from its saved account/events and supplied artifacts, without network.
+    VerifyBundle {
+        #[arg(long)]
+        bundle: PathBuf,
+        #[arg(long)]
+        address: String,
+        #[arg(long)]
+        artifacts: PathBuf,
+        #[arg(long)]
+        schema: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
     Inspect {
         #[arg(long)]
         address: String,
@@ -54,6 +67,9 @@ enum Commands {
     },
 }
 fn read(path: &Path) -> Result<Vec<u8>> {
+    if !path.metadata()?.is_file() {
+        return Err("input must be a regular file".into());
+    }
     let mut bytes = Vec::new();
     File::open(path)?
         .take(MAX_FILE_BYTES + 1)
@@ -106,6 +122,97 @@ fn write_new(dir: &Path, name: &str, value: &Value) -> Result<()> {
     writeln!(file)?;
     Ok(())
 }
+fn read_artifacts(directory: &Path) -> Result<Artifacts> {
+    Ok(Artifacts {
+        wasm: read(&directory.join("contract.wasm"))?,
+        acab: read(&directory.join("contract.acab"))?,
+        descriptor: read(&directory.join("contract.descriptor"))?,
+    })
+}
+
+fn read_schema(path: Option<&Path>) -> Result<Option<Schema>> {
+    path.map(|p| read(p).and_then(|b| Ok(serde_json::from_slice(&b)?)))
+        .transpose()
+}
+
+fn verify_bundle(
+    bundle: &Path,
+    requested: &str,
+    directory: &Path,
+    schema_path: Option<&Path>,
+    output_json: bool,
+) -> Result<u8> {
+    let requested = address(requested)?;
+    let saved: Value = serde_json::from_slice(&read(&bundle.join("report.json"))?)?;
+    let snapshot: Value = serde_json::from_slice(&read(&bundle.join("account.json"))?)?;
+    let artifacts = read_artifacts(directory)?;
+    let schema = read_schema(schema_path)?;
+    let needs_schema = match saved["state_schema"]["status"].as_str() {
+        Some("not_requested") => false,
+        Some("decoded" | "failed") => true,
+        _ => return Err("invalid or missing saved state schema status".into()),
+    };
+    if needs_schema != schema.is_some() {
+        return Err("provide a state layout if and only if the saved inspection used one".into());
+    }
+    let mut reproduced = inspect(&requested, &snapshot, &artifacts, schema.as_ref())?;
+    let events_path = bundle.join("init-events.json");
+    let event_bytes = match events_path.metadata() {
+        Ok(_) => Some(read(&events_path)?),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        Err(error) => return Err(error.into()),
+    };
+    let section = if let Some(bytes) = event_bytes {
+        let events: Value = serde_json::from_slice(&bytes)?;
+        add_initial_deployment(&mut reproduced, &events, &artifacts)?;
+        "recomputed_from_supplied_page"
+    } else if saved["initial_deployment"] == json!({"status":"not_requested"}) {
+        reproduced["initial_deployment"] = json!({"status":"not_requested"});
+        "not_requested_in_saved_report"
+    } else {
+        "no_event_snapshot"
+    };
+    let mut saved_projection = saved.clone();
+    if section == "no_event_snapshot" {
+        // The account report can still be reproduced. Do not treat omitted
+        // historical evidence as equal or as proof of a historical mismatch.
+        saved_projection
+            .as_object_mut()
+            .ok_or("invalid saved report")?
+            .remove("initial_deployment");
+    }
+    let comparison = avm_contract_inspector::compare::compare(&saved_projection, &reproduced)?;
+    let result = if comparison["status"] == "changed" {
+        "report_mismatch"
+    } else if section == "no_event_snapshot" {
+        "incomplete_evidence"
+    } else {
+        "report_reproduced"
+    };
+    let report = json!({
+        "format":"avm-contract-inspector/bundle-replay-v1",
+        "address":requested,
+        "status":result,
+        "recomputed_inspection_verdict":reproduced["verdict"],
+        "initial_deployment_replay":section,
+        "changes":comparison["changes"],
+        "authentication":"supplied_files_only_no_network_no_canonical_chain_or_provenance_verification"
+    });
+    if output_json {
+        serde_json::to_writer_pretty(std::io::stdout(), &report)?;
+        println!();
+    } else {
+        println!("AVM offline bundle replay\nAddress  {requested}\nStatus   {result}");
+        println!("Recomputed inspection verdict: {}", reproduced["verdict"]);
+        println!("Initial deployment: {section}");
+        for change in report["changes"].as_array().unwrap() {
+            println!("Changed: {}", change["path"].as_str().unwrap());
+        }
+        println!("This does not authenticate the saved files or prove network finality.");
+    }
+    Ok(if result == "report_reproduced" { 0 } else { 2 })
+}
+
 fn run() -> Result<u8> {
     let command = Cli::parse().command;
     if let Commands::Compare {
@@ -149,6 +256,16 @@ fn run() -> Result<u8> {
             2
         });
     }
+    if let Commands::VerifyBundle {
+        bundle,
+        address,
+        artifacts,
+        schema,
+        json,
+    } = &command
+    {
+        return verify_bundle(bundle, address, artifacts, schema.as_deref(), *json);
+    }
     let Commands::Inspect {
         address: input,
         artifacts: directory,
@@ -163,14 +280,8 @@ fn run() -> Result<u8> {
     };
     let requested = address(&input)?;
     let (dapp, account) = requested.split_once(':').unwrap();
-    let artifacts = Artifacts {
-        wasm: read(&directory.join("contract.wasm"))?,
-        acab: read(&directory.join("contract.acab"))?,
-        descriptor: read(&directory.join("contract.descriptor"))?,
-    };
-    let schema: Option<Schema> = schema
-        .map(|p| read(&p).and_then(|b| Ok(serde_json::from_slice(&b)?)))
-        .transpose()?;
+    let artifacts = read_artifacts(&directory)?;
+    let schema = read_schema(schema.as_deref())?;
     let offline = snapshot.is_some();
     let snapshot = match snapshot {
         Some(p) => serde_json::from_slice(&read(&p)?)?,

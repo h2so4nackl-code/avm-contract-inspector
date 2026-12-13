@@ -1,6 +1,6 @@
 # AVM Contract Inspector
 
-Read-only Rust CLI for comparing local AVM artifacts with a finalized Shellnet account and decoding its verified state using a developer-supplied layout. Version 0.1.0 targets AVM SDK 0.6.7.
+Read-only Rust CLI for comparing local AVM artifacts with a finalized Shellnet account and decoding its verified state using a developer-supplied layout. Version 1.21.0 targets AVM SDK 0.6.7.
 
 ## What it verifies
 
@@ -51,6 +51,33 @@ The exported files are `account.json`, `init-events.json` when available, and `r
 `--snapshot` takes the raw `/v2/account` JSON containing `boc`. `--events` takes raw GraphQL output for `avm.account.init`, filtered by both DApp and account, including `pageInfo.hasPreviousPage`. Supplying a snapshot disables network reads. Snapshot identity and the byte hash are checked, but offline input relies on the supplied address for the DApp context and does not establish freshness or authenticate the Block Manager.
 
 Exit codes are 0 for a scoped match, 2 for a primary mismatch, and 1 for technical errors. Argument syntax errors use Clap's exit code 2. A failure of the optional live initialization-event read is recorded in the report and does not override successful account verification. A historical descriptor-selection mismatch also has its own comparison result, rather than changing a current-code comparison.
+
+## Recompute an exported report
+
+`verify-bundle` checks the saved report against the original account bytes
+and optional event page, rather than comparing two JSON claims. Provide the
+expected full address, local artifacts, and the same state layout (if used).
+The bundled historical example can be replayed without network access:
+
+```sh
+./target/release/avm-contract-inspector verify-bundle \
+  --bundle evidence/live \
+  --address 0198989ed35cfe90753aafcb8fddc552d14e4aafce672bb6f2c546c473fba407:0198989ed35cfe90753aafcb8fddc552d14e4aafce672bb6f2c546c473fba407 \
+  --artifacts examples/attestation-artifacts \
+  --schema examples/attestation-schema.json \
+  --json
+```
+
+Exit 0 means the saved verdict and compared report fields were reproduced
+from the supplied files, even if the historical inspection verdict was a
+mismatch. Exit 2 distinguishes a report contradiction from an unavailable
+event snapshot; independently reproducible account differences are still
+reported when that file is missing. Exit 1 indicates malformed/incompatible
+input or a missing required file. Source mode and timestamps are not
+replayed. This does not authenticate the provenance of the saved bytes,
+verify consensus/finality, or establish that a state layout is accurate.
+Identity comes from the requested address and existing account/DApp checks,
+not from network queries during replay.
 
 ## Compare saved reports
 
