@@ -1,6 +1,6 @@
 # AVM Contract Inspector
 
-Read-only Rust CLI for comparing local AVM artifacts with a finalized Shellnet account and decoding its verified state using a developer-supplied layout. Version 1.21.0 targets AVM SDK 0.6.7.
+Read-only Rust CLI for comparing local AVM artifacts with a finalized Shellnet account and decoding its verified state using a developer-supplied layout. Version 3.0.0 targets AVM SDK 0.6.7.
 
 ## What it verifies
 
@@ -78,6 +78,25 @@ replayed. This does not authenticate the provenance of the saved bytes,
 verify consensus/finality, or establish that a state layout is accurate.
 Identity comes from the requested address and existing account/DApp checks,
 not from network queries during replay.
+
+## Gate a replay against an independent policy
+
+Append `--expected-code-blake3 <trusted-hash>` to `verify-bundle` when you
+need a successful active-code comparison, successful decode if a layout was
+used, and an observed code hash matching an independently pinned 64-digit
+BLAKE3 hash. Obtain that pin from a source you trust, not from the report
+under review. Add `--require-initial-selection` when the expected historical
+initial WASM and descriptor should also match: the supplied page must
+contain observations, claim no earlier pages, and agree at every supplied
+observation. These flags can be used together. Without them existing replay
+behavior and output are unchanged.
+
+The optional `policy` section distinguishes a mismatch from incomplete
+evidence. Exit 2 means the configured gate or ordinary replay did not pass,
+even if the legacy replay status alone says the report was reproduced.
+The page's pagination metadata is not authenticated, so these checks do
+not establish canonical account identity, consensus finality, or historical
+completeness independently of the supplied evidence.
 
 ## Compare saved reports
 

@@ -43,6 +43,12 @@ enum Commands {
         artifacts: PathBuf,
         #[arg(long)]
         schema: Option<PathBuf>,
+        /// Require that the replayed active WASM equals this independent BLAKE3 pin.
+        #[arg(long)]
+        expected_code_blake3: Option<String>,
+        /// Require a nonempty, complete supplied init page and all selections to match.
+        #[arg(long)]
+        require_initial_selection: bool,
         #[arg(long)]
         json: bool,
     },
@@ -140,8 +146,17 @@ fn verify_bundle(
     requested: &str,
     directory: &Path,
     schema_path: Option<&Path>,
+    expected_code_blake3: Option<&str>,
+    require_initial_selection: bool,
     output_json: bool,
 ) -> Result<u8> {
+    let code_pin = expected_code_blake3.map(str::to_ascii_lowercase);
+    if code_pin
+        .as_ref()
+        .is_some_and(|pin| pin.len() != 64 || !pin.bytes().all(|b| b.is_ascii_hexdigit()))
+    {
+        return Err("expected code BLAKE3 pin must be 64 hexadecimal characters".into());
+    }
     let requested = address(requested)?;
     let saved: Value = serde_json::from_slice(&read(&bundle.join("report.json"))?)?;
     let snapshot: Value = serde_json::from_slice(&read(&bundle.join("account.json"))?)?;
@@ -189,7 +204,7 @@ fn verify_bundle(
     } else {
         "report_reproduced"
     };
-    let report = json!({
+    let mut report = json!({
         "format":"avm-contract-inspector/bundle-replay-v1",
         "address":requested,
         "status":result,
@@ -198,6 +213,50 @@ fn verify_bundle(
         "changes":comparison["changes"],
         "authentication":"supplied_files_only_no_network_no_canonical_chain_or_provenance_verification"
     });
+    let mut policy_status = "not_requested";
+    if code_pin.is_some() || require_initial_selection {
+        let code_status = if let Some(pin) = code_pin {
+            if reproduced["verdict"] == "match" && reproduced["code"]["observed_blake3"] == pin {
+                "pass"
+            } else {
+                "mismatch"
+            }
+        } else {
+            "not_requested"
+        };
+        let init = &reproduced["initial_deployment"];
+        let initial_status = if !require_initial_selection {
+            "not_requested"
+        } else if section != "recomputed_from_supplied_page"
+            || init["earlier_events_available"] != false
+            || !init["observations"]
+                .as_array()
+                .is_some_and(|rows| !rows.is_empty())
+        {
+            "incomplete"
+        } else if init["observations"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|row| row["wasm_and_descriptor_match_initial_selection"] == true)
+        {
+            "pass"
+        } else {
+            "mismatch"
+        };
+        policy_status = if [code_status, initial_status].contains(&"mismatch") {
+            "mismatch"
+        } else if result != "report_reproduced" || initial_status == "incomplete" {
+            "incomplete"
+        } else {
+            "pass"
+        };
+        report["policy"] = json!({
+            "status": policy_status,
+            "active_code_pin": code_status,
+            "initial_selections": initial_status,
+        });
+    }
     if output_json {
         serde_json::to_writer_pretty(std::io::stdout(), &report)?;
         println!();
@@ -208,9 +267,18 @@ fn verify_bundle(
         for change in report["changes"].as_array().unwrap() {
             println!("Changed: {}", change["path"].as_str().unwrap());
         }
+        if policy_status != "not_requested" {
+            println!("Policy: {}", report["policy"]);
+        }
         println!("This does not authenticate the saved files or prove network finality.");
     }
-    Ok(if result == "report_reproduced" { 0 } else { 2 })
+    Ok(
+        if result == "report_reproduced" && matches!(policy_status, "not_requested" | "pass") {
+            0
+        } else {
+            2
+        },
+    )
 }
 
 fn run() -> Result<u8> {
@@ -261,10 +329,20 @@ fn run() -> Result<u8> {
         address,
         artifacts,
         schema,
+        expected_code_blake3,
+        require_initial_selection,
         json,
     } = &command
     {
-        return verify_bundle(bundle, address, artifacts, schema.as_deref(), *json);
+        return verify_bundle(
+            bundle,
+            address,
+            artifacts,
+            schema.as_deref(),
+            expected_code_blake3.as_deref(),
+            *require_initial_selection,
+            *json,
+        );
     }
     let Commands::Inspect {
         address: input,
