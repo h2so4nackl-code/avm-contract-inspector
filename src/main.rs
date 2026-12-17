@@ -76,10 +76,24 @@ fn read(path: &Path) -> Result<Vec<u8>> {
     if !path.metadata()?.is_file() {
         return Err("input must be a regular file".into());
     }
+    let mut options = File::options();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        // The metadata check may race with a path replacement. Never block on a FIFO.
+        options.custom_flags(libc::O_NONBLOCK);
+    }
+    let file = options.open(path)?;
+    let metadata = file.metadata()?;
+    if !metadata.is_file() {
+        return Err("input must be a regular file".into());
+    }
+    if metadata.len() > MAX_FILE_BYTES {
+        return Err("input exceeds 16 MiB".into());
+    }
     let mut bytes = Vec::new();
-    File::open(path)?
-        .take(MAX_FILE_BYTES + 1)
-        .read_to_end(&mut bytes)?;
+    file.take(MAX_FILE_BYTES + 1).read_to_end(&mut bytes)?;
     if bytes.len() as u64 > MAX_FILE_BYTES {
         return Err("input exceeds 16 MiB".into());
     }
@@ -454,5 +468,27 @@ fn main() -> ExitCode {
             eprintln!("avm-contract-inspector: {error}");
             ExitCode::FAILURE
         }
+    }
+}
+
+#[cfg(test)]
+mod input_tests {
+    use super::*;
+    #[test]
+    fn oversized_sparse_input_is_rejected() {
+        let path = std::env::temp_dir().join(format!(
+            "avm-contract-inspector-input-{}",
+            std::process::id()
+        ));
+        let file = File::options()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+            .unwrap();
+        file.set_len(MAX_FILE_BYTES + 1).unwrap();
+        drop(file);
+        let result = read(&path);
+        std::fs::remove_file(path).unwrap();
+        assert_eq!(result.unwrap_err().to_string(), "input exceeds 16 MiB");
     }
 }
